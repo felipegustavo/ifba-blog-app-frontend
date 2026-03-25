@@ -3,14 +3,15 @@
 </svelte:head>
 
 <script lang="ts">
-	import { invalidateAll } from '$app/navigation';
+	import { goto, invalidateAll } from '$app/navigation';
 	import { ApiError } from '$lib/utils/http-utils';
 	import {
 		createCategory,
 		deleteCategory,
-		updateCategory,
-		type CategoryPayload
+		updateCategory
 	} from '$lib/services/category.service';
+	import { isAdmin } from '$lib/utils/auth';
+	import type { Category } from '$lib/types/category';
 	import type { ErrorResponse } from '$lib/types/error-response';
 	import type { PageProps } from './$types';
 
@@ -25,6 +26,14 @@
 	let formError = $state('');
 	let successMessage = $state('');
 	let fieldErrors = $state<FieldErrors>({});
+	let admin = $state(false);
+
+	$effect(() => {
+		admin = isAdmin();
+		if (!admin) {
+			goto('/');
+		}
+	});
 
 	function errorsFor(field: string): string[] {
 		return fieldErrors[field] ?? [];
@@ -68,13 +77,18 @@
 		formError = '';
 		successMessage = '';
 
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		if (!validate()) {
 			return;
 		}
 
 		isSubmitting = true;
 
-		const payload: CategoryPayload = {
+		const payload: Category = {
 			name: name.trim()
 		};
 
@@ -101,6 +115,11 @@
 	}
 
 	async function removeCategory(id: number) {
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		const confirmed = confirm('Tem certeza que deseja remover esta categoria?');
 
 		if (!confirmed) {
@@ -143,78 +162,80 @@
 	</div>
 
 	<div class="categories-layout">
-		<section class="category-form-card">
-			<h2>{editingId ? 'Editar categoria' : 'Nova categoria'}</h2>
+		{#if admin}
+			<section class="category-form-card">
+				<h2>{editingId ? 'Editar categoria' : 'Nova categoria'}</h2>
 
-			<form class="category-form" onsubmit={submitForm}>
-				<label>
-					<span>Nome</span>
-					<input bind:value={name} placeholder="Ex.: Tecnologia" type="text" />
-					{#each errorsFor('name') as error}
-						<small class="field-error">{error}</small>
-					{/each}
-				</label>
+				<form class="category-form" onsubmit={submitForm}>
+					<label>
+						<span>Nome</span>
+						<input bind:value={name} placeholder="Ex.: Tecnologia" type="text" />
+						{#each errorsFor('name') as error}
+							<small class="field-error">{error}</small>
+						{/each}
+					</label>
 
-				{#if formError}
-					<p class="form-feedback form-feedback--error">{formError}</p>
-				{/if}
+					{#if formError}
+						<p class="form-feedback form-feedback--error">{formError}</p>
+					{/if}
 
-				{#if successMessage}
-					<p class="form-feedback form-feedback--success">{successMessage}</p>
-				{/if}
+					{#if successMessage}
+						<p class="form-feedback form-feedback--success">{successMessage}</p>
+					{/if}
 
-				<div class="category-form__actions">
-					<button class="category-form__submit" disabled={isSubmitting} type="submit">
-						{isSubmitting
-							? editingId
-								? 'Salvando...'
-								: 'Cadastrando...'
-							: editingId
-								? 'Salvar alteracoes'
-								: 'Cadastrar categoria'}
-					</button>
-
-					{#if editingId}
-						<button class="category-form__cancel" onclick={resetForm} type="button">
-							Cancelar edicao
+					<div class="category-form__actions">
+						<button class="category-form__submit" disabled={isSubmitting} type="submit">
+							{isSubmitting
+								? editingId
+									? 'Salvando...'
+									: 'Cadastrando...'
+								: editingId
+									? 'Salvar alteracoes'
+									: 'Cadastrar categoria'}
 						</button>
+
+						{#if editingId}
+							<button class="category-form__cancel" onclick={resetForm} type="button">
+								Cancelar edicao
+							</button>
+						{/if}
+					</div>
+				</form>
+			</section>
+
+			<section class="category-list-card">
+				<div class="category-list-card__header">
+					<h2>Lista de categorias</h2>
+					<span>{data.categories.length} item(ns)</span>
+				</div>
+
+				<div class="category-list">
+					{#if data.categories.length > 0}
+						{#each data.categories as category (category.id)}
+							<article class="category-item">
+								<div class="category-item__content">
+									<h3>{category.name}</h3>
+								</div>
+
+								<div class="category-item__actions">
+									<button type="button" onclick={() => startEdit(category)}>Editar</button>
+									<button
+										class="category-item__delete"
+										disabled={deletingId === category.id}
+										type="button"
+										onclick={() => removeCategory(category.id!)}
+									>
+										{deletingId === category.id ? 'Removendo...' : 'Remover'}
+									</button>
+								</div>
+							</article>
+						{/each}
+					{:else}
+						<p class="category-list__empty">Nenhuma categoria cadastrada ate o momento.</p>
 					{/if}
 				</div>
-			</form>
-		</section>
-
-		<section class="category-list-card">
-			<div class="category-list-card__header">
-				<h2>Lista de categorias</h2>
-				<span>{data.categories.length} item(ns)</span>
-			</div>
-
-			<div class="category-list">
-				{#if data.categories.length > 0}
-					{#each data.categories as category (category.id)}
-						<article class="category-item">
-							<div class="category-item__content">
-								<h3>{category.name}</h3>
-							</div>
-
-							<div class="category-item__actions">
-								<button type="button" onclick={() => startEdit(category)}>Editar</button>
-								<button
-									class="category-item__delete"
-									disabled={deletingId === category.id}
-									type="button"
-									onclick={() => removeCategory(category.id!)}
-								>
-									{deletingId === category.id ? 'Removendo...' : 'Remover'}
-								</button>
-							</div>
-						</article>
-					{/each}
-				{:else}
-					<p class="category-list__empty">Nenhuma categoria cadastrada ate o momento.</p>
-				{/if}
-			</div>
-		</section>
+			</section>
+		{/if}
 	</div>
 </section>
 

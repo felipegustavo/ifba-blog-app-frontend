@@ -173,6 +173,16 @@
 	background: rgba(255, 255, 255, 0.94);
 }
 
+.button--static {
+	cursor: default;
+	white-space: nowrap;
+}
+
+.button--danger {
+	background: rgba(255, 244, 244, 0.98);
+	color: #b42318;
+}
+
 .page-content {
 	width: min(1120px, calc(100% - 32px));
 	margin: 0 auto;

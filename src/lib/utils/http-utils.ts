@@ -1,8 +1,10 @@
 import type { ErrorResponse } from "$lib/types/error-response";
+import { getAuthToken } from "$lib/utils/auth";
 
-const API_BASEPATH = 'http://localhost:8081';
+const API_BASEPATH = 'http://localhost:8080';
 
 export const API_PATH = {
+    Login: '/login',
     Category: '/categories',
     Post: '/posts',
     Comment: '/comments',
@@ -24,13 +26,14 @@ export class ApiError extends Error {
 export async function get<T>(
     path: string,
     queryParams?: {},
-    authenticated?: boolean
+    authenticated?: boolean,
+    customHeaders?: HeadersInit
 ): Promise<T> {
     const url = buildUrl(path, queryParams);
 
     const response = await fetch(url, {
         method: 'GET',
-        headers: buildHeaders(authenticated)
+        headers: buildHeaders(authenticated, customHeaders)
     })
 
     return handleResponse<T>(response);
@@ -40,14 +43,16 @@ export async function post<TResponse, TBody>(
     path: string,
     body?: TBody,
     queryParams?: {},
-    authenticated?: boolean
+    authenticated?: boolean,
+    customHeaders?: HeadersInit
 ): Promise<TResponse> {
     const url = buildUrl(path, queryParams);
+    const hasBody = body !== undefined;
 
     const response = await fetch(url, {
         method: 'POST',
-        body: JSON.stringify(body),
-        headers: buildHeaders(authenticated)
+        body: hasBody ? JSON.stringify(body) : undefined,
+        headers: buildHeaders(authenticated, customHeaders, hasBody)
     })
 
     return handleResponse<TResponse>(response);
@@ -57,14 +62,16 @@ export async function put<TResponse, TBody>(
     path: string,
     body?: TBody,
     queryParams?: {},
-    authenticated?: boolean
+    authenticated?: boolean,
+    customHeaders?: HeadersInit
 ): Promise<TResponse> {
     const url = buildUrl(path, queryParams);
+    const hasBody = body !== undefined;
 
     const response = await fetch(url, {
         method: 'PUT',
-        body: JSON.stringify(body),
-        headers: buildHeaders(authenticated)
+        body: hasBody ? JSON.stringify(body) : undefined,
+        headers: buildHeaders(authenticated, customHeaders, hasBody)
     })
 
     return handleResponse<TResponse>(response);
@@ -73,13 +80,14 @@ export async function put<TResponse, TBody>(
 export async function del<T>(
     path: string,
     queryParams?: {},
-    authenticated?: boolean
+    authenticated?: boolean,
+    customHeaders?: HeadersInit
 ): Promise<T> {
     const url = buildUrl(path, queryParams);
 
     const response = await fetch(url, {
         method: 'DELETE',
-        headers: buildHeaders(authenticated)
+        headers: buildHeaders(authenticated, customHeaders)
     })
 
     return handleResponse<T>(response);
@@ -105,13 +113,27 @@ function buildUrl(path: string, queryParams?: {}): URL {
     return url;
 }
 
-function buildHeaders(authenticated?: boolean): HeadersInit {
-    const headers = {
-        'Content-Type': 'application/json'
-    };
+function buildHeaders(
+    authenticated?: boolean,
+    customHeaders?: HeadersInit,
+    hasJsonBody = false
+): HeadersInit {
+    const headers: Record<string, string> = {};
+
+    if (hasJsonBody) {
+        headers['Content-Type'] = 'application/json';
+    }
 
     if (authenticated) {
-        // TODO: Acrescentar envio de token de autenticação
+        const authorization = getAuthToken();
+
+        if (authorization) {
+            headers.Authorization = authorization;
+        }
+    }
+
+    if (customHeaders) {
+        Object.assign(headers, Object.fromEntries(new Headers(customHeaders).entries()));
     }
 
     return headers;

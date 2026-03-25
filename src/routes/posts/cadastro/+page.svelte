@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { createPost } from '$lib/services/post.service';
+	import { getAuthenticatedUserId, isAdmin } from '$lib/utils/auth';
 	import type { ErrorResponse } from '$lib/types/error-response';
 	import type { PageProps } from './$types';
 	import { ApiError } from '$lib/utils/http-utils';
@@ -16,12 +17,19 @@
 	let title = $state('');
 	let body = $state('');
 	let categoryId = $state<number | null>(null);
-	let userId = $state(1);
+	let userId = $state(getAuthenticatedUserId() ?? 0);
 	let isSubmitting = $state(false);
 	let formError = $state('');
 	let fieldErrors = $state<FieldErrors>({});
+	let admin = $state(false);
 
 	$effect(() => {
+		admin = isAdmin();
+		if (!admin) {
+			goto('/');
+			return;
+		}
+
 		if (categoryId === null) {
 			categoryId = data.categories[0]?.id ?? null;
 		}
@@ -64,6 +72,11 @@
 		event.preventDefault();
 		formError = '';
 
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		if (!validate()) {
 			return;
 		}
@@ -93,62 +106,64 @@
 
 <section class="post-form-page">
 	<div class="post-form-card">
-		<div class="post-form-card__intro">
-			<p class="post-form-card__eyebrow">Novo post</p>
-			<h1 class="post-form-card__title">Cadastre um novo post</h1>
-			<p class="post-form-card__description">
-				Preencha os campos abaixo para publicar um novo conteudo no blog.
-			</p>
-		</div>
-
-		<form class="post-form" onsubmit={submitForm}>
-			<label>
-				<span>Titulo</span>
-				<input bind:value={title} placeholder="Ex.: Guia rapido de Spring Boot" type="text" />
-				{#each errorsFor('title') as error}
-					<small class="field-error">{error}</small>
-				{/each}
-			</label>
-
-			<div class="post-form__grid">
-				<label>
-					<span>Categoria</span>
-					<select bind:value={categoryId}>
-						<option value={null}>Selecione uma categoria</option>
-						{#each data.categories as category}
-							<option value={category.id}>{category.name}</option>
-						{/each}
-					</select>
-					{#each errorsFor('categoryId') as error}
-						<small class="field-error">{error}</small>
-					{/each}
-				</label>
-
-				<label>
-					<span>Usuario ID</span>
-					<input bind:value={userId} min="1" type="number" />
-					{#each errorsFor('userId') as error}
-						<small class="field-error">{error}</small>
-					{/each}
-				</label>
+		{#if admin}
+			<div class="post-form-card__intro">
+				<p class="post-form-card__eyebrow">Novo post</p>
+				<h1 class="post-form-card__title">Cadastre um novo post</h1>
+				<p class="post-form-card__description">
+					Preencha os campos abaixo para publicar um novo conteudo no blog.
+				</p>
 			</div>
 
-			<label>
-				<span>Conteudo</span>
-				<textarea bind:value={body} placeholder="Escreva o conteudo completo do post" rows="10"></textarea>
-				{#each errorsFor('body') as error}
-					<small class="field-error">{error}</small>
-				{/each}
-			</label>
+			<form class="post-form" onsubmit={submitForm}>
+				<label>
+					<span>Titulo</span>
+					<input bind:value={title} placeholder="Ex.: Guia rapido de Spring Boot" type="text" />
+					{#each errorsFor('title') as error}
+						<small class="field-error">{error}</small>
+					{/each}
+				</label>
 
-			{#if formError}
-				<p class="form-feedback form-feedback--error">{formError}</p>
-			{/if}
+				<div class="post-form__grid">
+					<label>
+						<span>Categoria</span>
+						<select bind:value={categoryId}>
+							<option value={null}>Selecione uma categoria</option>
+							{#each data.categories as category}
+								<option value={category.id}>{category.name}</option>
+							{/each}
+						</select>
+						{#each errorsFor('categoryId') as error}
+							<small class="field-error">{error}</small>
+						{/each}
+					</label>
 
-			<button class="post-form__submit" disabled={isSubmitting} type="submit">
-				{isSubmitting ? 'Publicando...' : 'Publicar post'}
-			</button>
-		</form>
+					<label>
+						<span>Usuario ID</span>
+						<input bind:value={userId} min="1" type="number" />
+						{#each errorsFor('userId') as error}
+							<small class="field-error">{error}</small>
+						{/each}
+					</label>
+				</div>
+
+				<label>
+					<span>Conteudo</span>
+					<textarea bind:value={body} placeholder="Escreva o conteudo completo do post" rows="10"></textarea>
+					{#each errorsFor('body') as error}
+						<small class="field-error">{error}</small>
+					{/each}
+				</label>
+
+				{#if formError}
+					<p class="form-feedback form-feedback--error">{formError}</p>
+				{/if}
+
+				<button class="post-form__submit" disabled={isSubmitting} type="submit">
+					{isSubmitting ? 'Publicando...' : 'Publicar post'}
+				</button>
+			</form>
+		{/if}
 	</div>
 </section>
 

@@ -1,18 +1,16 @@
 import type { Comment } from "$lib/types/comment";
 import { API_PATH, del, get, post, put } from "$lib/utils/http-utils";
 
-export type CommentPayload = Omit<Comment, "id" | "user">;
-
-export async function createComment(comment: CommentPayload): Promise<Comment> {
-  return await post(API_PATH.Comment, comment);
+export async function createComment(comment: Comment): Promise<Comment> {
+  return await post(API_PATH.Comment, comment, undefined, true);
 }
 
-export async function updateComment(id: number, comment: CommentPayload): Promise<Comment> {
-  return await put(`${API_PATH.Comment}/${id}`, comment);
+export async function updateComment(id: number, comment: Comment): Promise<Comment> {
+  return await put(`${API_PATH.Comment}/${id}`, comment, undefined, true);
 }
 
 export async function deleteComment(id: number): Promise<void> {
-  return await del(`${API_PATH.Comment}/${id}`);
+  return await del(`${API_PATH.Comment}/${id}`, undefined, true);
 }
 
 export async function getCommentsByPost(postId: number): Promise<Comment[]> {

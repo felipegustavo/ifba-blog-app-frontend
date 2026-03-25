@@ -1,10 +1,42 @@
 <script lang="ts">
+	import { afterNavigate, goto } from '$app/navigation';
 	import favicon from '$lib/assets/favicon.ico';
+	import { clearAuthSession, getAuthenticatedUserName, isAdmin, isAuthenticated } from '$lib/utils/auth';
 	import './+layout.css';
+	import { onMount } from 'svelte';
 	import type { Snippet } from 'svelte';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+	let authenticatedUserName = $state<string | null>(null);
+	let authenticated = $state(false);
+	let admin = $state(false);
+
+	function syncAuthenticatedUser() {
+		authenticatedUserName = getAuthenticatedUserName();
+		authenticated = isAuthenticated();
+		admin = isAdmin();
+	}
+
+	afterNavigate(() => {
+		syncAuthenticatedUser();
+	});
+
+	onMount(() => {
+		syncAuthenticatedUser();
+		const handleAuthChange = () => syncAuthenticatedUser();
+		window.addEventListener('authchange', handleAuthChange);
+
+		return () => {
+			window.removeEventListener('authchange', handleAuthChange);
+		};
+	});
+
+	async function logout() {
+		clearAuthSession();
+		syncAuthenticatedUser();
+		await goto('/');
+	}
 </script>
 
 <svelte:head>
@@ -32,10 +64,21 @@
 			</form>
 
 			<nav class="topbar__actions" aria-label="Authentication">
-				<a class="button button--ghost" href="/posts/cadastro">Novo post</a>
-				<a class="button button--ghost" href="/categorias">Categorias</a>
-				<a class="button button--ghost" href="/cadastro">Cadastrar</a>
-				<a class="button button--ghost" href="/">Sign In</a>
+				<a class="button button--ghost" href="/register">Cadastrar</a>
+				{#if admin}
+					<a class="button button--ghost" href="/posts/cadastro">Novo post</a>
+					<a class="button button--ghost" href="/categorias">Categorias</a>
+				{/if}
+				{#if authenticated}
+					<a class="button button--ghost" href="/perfil">Perfil</a>
+					<a class="button button--ghost" href="/perfil/senha">Senha</a>
+					<span class="button button--ghost button--static">{authenticatedUserName}</span>
+					<button class="button button--ghost button--danger" onclick={logout} type="button">
+						Logout
+					</button>
+				{:else}
+					<a class="button button--ghost" href="/login">Entrar</a>
+				{/if}
 			</nav>
 		</div>
 	</header>

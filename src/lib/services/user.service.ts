@@ -1,6 +1,42 @@
-import type { User, UserRegistration } from "$lib/types/user";
-import { API_PATH, post } from "$lib/utils/http-utils";
+import type {
+  LoginPayload,
+  LoginResponse,
+  User,
+  UserPasswordUpdate,
+  UserProfileUpdate,
+  UserRegistration
+} from "$lib/types/user";
+import { getAuthenticatedUserId } from "$lib/utils/auth";
+import { API_PATH, post, put } from "$lib/utils/http-utils";
 
 export async function createUser(user: UserRegistration): Promise<User> {
   return await post(API_PATH.User, user);
+}
+
+export async function loginUser(credentials: LoginPayload): Promise<LoginResponse> {
+  const basicToken = btoa(`${credentials.email.trim()}:${credentials.password}`);
+
+  return await post(API_PATH.Login, undefined, undefined, false, {
+    Authorization: `Basic ${basicToken}`
+  });
+}
+
+export async function updateLoggedUserProfile(payload: UserProfileUpdate): Promise<User> {
+  const userId = requireAuthenticatedUserId();
+  return await put(`${API_PATH.User}/${userId}/profile`, payload, undefined, true);
+}
+
+export async function updateLoggedUserPassword(payload: UserPasswordUpdate): Promise<void> {
+  const userId = requireAuthenticatedUserId();
+  return await put(`${API_PATH.User}/${userId}/password`, payload, undefined, true);
+}
+
+function requireAuthenticatedUserId(): number {
+  const userId = getAuthenticatedUserId();
+
+  if (!userId) {
+    throw new Error('Authenticated user id not found.');
+  }
+
+  return userId;
 }

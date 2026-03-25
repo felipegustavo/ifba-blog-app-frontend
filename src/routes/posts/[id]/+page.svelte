@@ -4,10 +4,11 @@
 
 <script lang="ts">
 	import { goto, invalidateAll } from '$app/navigation';
-	import { createComment, deleteComment, type CommentPayload } from '$lib/services/comment.service';
+	import { createComment, deleteComment } from '$lib/services/comment.service';
 	import { deletePost, updatePost } from '$lib/services/post.service';
 	import type { ErrorResponse } from '$lib/types/error-response';
 	import type { PostPayload } from '$lib/types/post';
+	import { getAuthenticatedUserId, isAdmin, isAuthenticated } from '$lib/utils/auth';
 	import { ApiError } from '$lib/utils/http-utils';
 	import type { PageProps } from './$types';
 
@@ -16,11 +17,13 @@
 	let { data }: PageProps = $props();
 
 	let body = $state('');
-	let userId = $state(1);
+	let userId = $state(getAuthenticatedUserId() ?? 0);
 	let rating = $state(5);
 	let isSubmitting = $state(false);
 	let errorMessage = $state('');
 	let deletingCommentKey = $state('');
+	let authenticated = $state(false);
+	let admin = $state(false);
 
 	let isEditing = $state(false);
 	let isSavingPost = $state(false);
@@ -30,14 +33,20 @@
 	let postTitle = $state('');
 	let postBody = $state('');
 	let postCategoryId = $state<number | null>(null);
-	let postUserId = $state(1);
+	let postUserId = $state(0);
+
+	$effect(() => {
+		authenticated = isAuthenticated();
+		admin = isAdmin();
+		userId = getAuthenticatedUserId() ?? 0;
+	});
 
 	$effect(() => {
 		if (!isEditing) {
 			postTitle = data.post.title;
 			postBody = data.post.body;
 			postCategoryId = data.post.categoryId;
-			postUserId = data.post.userId;
+			postUserId = getAuthenticatedUserId() ?? data.post.userId;
 		}
 	});
 
@@ -91,6 +100,11 @@
 		event.preventDefault();
 		postFormError = '';
 
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		if (!validatePost()) {
 			return;
 		}
@@ -120,6 +134,11 @@
 	}
 
 	async function removePost() {
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		const confirmed = confirm('Tem certeza que deseja excluir este post?');
 
 		if (!confirmed) {
@@ -147,7 +166,13 @@
 		event.preventDefault();
 		errorMessage = '';
 
-		const payload: CommentPayload = {
+		if (!authenticated || !userId) {
+			errorMessage = 'Faca login para comentar neste post.';
+			await goto('/login');
+			return;
+		}
+
+		const payload = {
 			body: body.trim(),
 			rating,
 			postId: data.post.id,
@@ -174,6 +199,11 @@
 	}
 
 	async function removeComment(commentId: number | undefined, commentKey: string) {
+		if (!admin) {
+			await goto('/');
+			return;
+		}
+
 		if (!commentId) {
 			errorMessage = 'Nao foi possivel identificar o comentario para exclusao.';
 			return;
@@ -208,17 +238,19 @@
 			</div>
 
 			<div class="post-detail__actions">
-				<button class="post-detail__edit" onclick={() => (isEditing = !isEditing)} type="button">
-					{isEditing ? 'Fechar edicao' : 'Editar post'}
-				</button>
-				<button
-					class="post-detail__delete"
-					disabled={isDeletingPost}
-					onclick={removePost}
-					type="button"
-				>
-					{isDeletingPost ? 'Excluindo...' : 'Excluir post'}
-				</button>
+				{#if admin}
+					<button class="post-detail__edit" onclick={() => (isEditing = !isEditing)} type="button">
+						{isEditing ? 'Fechar edicao' : 'Editar post'}
+					</button>
+					<button
+						class="post-detail__delete"
+						disabled={isDeletingPost}
+						onclick={removePost}
+						type="button"
+					>
+						{isDeletingPost ? 'Excluindo...' : 'Excluir post'}
+					</button>
+				{/if}
 			</div>
 		</div>
 
@@ -234,7 +266,7 @@
 	</div>
 </article>
 
-{#if isEditing}
+{#if isEditing && admin}
 	<section class="post-edit-card">
 		<h2>Editar post</h2>
 
@@ -307,42 +339,48 @@
 		<p>{data.comments.length} comentario(s) neste post</p>
 	</div>
 
-	<form class="comment-form" onsubmit={submitComment}>
-		<div class="comment-form__grid">
-			<label>
-				<span>Usuario ID</span>
-				<input bind:value={userId} min="1" type="number" />
+	{#if authenticated}
+		<form class="comment-form" onsubmit={submitComment}>
+			<div class="comment-form__grid">
+				<label>
+					<span>Usuario ID</span>
+					<input bind:value={userId} disabled type="number" />
+				</label>
+
+				<label>
+					<span>Avaliacao</span>
+					<select bind:value={rating}>
+						<option value={1}>1</option>
+						<option value={2}>2</option>
+						<option value={3}>3</option>
+						<option value={4}>4</option>
+						<option value={5}>5</option>
+					</select>
+				</label>
+			</div>
+
+			<label class="comment-form__message">
+				<span>Comentario</span>
+				<textarea
+					bind:value={body}
+					rows="4"
+					placeholder="Escreva seu comentario sobre o post"
+				></textarea>
 			</label>
 
-			<label>
-				<span>Avaliacao</span>
-				<select bind:value={rating}>
-					<option value={1}>1</option>
-					<option value={2}>2</option>
-					<option value={3}>3</option>
-					<option value={4}>4</option>
-					<option value={5}>5</option>
-				</select>
-			</label>
-		</div>
+			{#if errorMessage}
+				<p class="comment-form__error">{errorMessage}</p>
+			{/if}
 
-		<label class="comment-form__message">
-			<span>Comentario</span>
-			<textarea
-				bind:value={body}
-				rows="4"
-				placeholder="Escreva seu comentario sobre o post"
-			></textarea>
-		</label>
-
-		{#if errorMessage}
-			<p class="comment-form__error">{errorMessage}</p>
-		{/if}
-
-		<button class="comment-form__submit" disabled={isSubmitting} type="submit">
-			{isSubmitting ? 'Enviando...' : 'Publicar comentario'}
-		</button>
-	</form>
+			<button class="comment-form__submit" disabled={isSubmitting} type="submit">
+				{isSubmitting ? 'Enviando...' : 'Publicar comentario'}
+			</button>
+		</form>
+	{:else}
+		<p class="comment-login-hint">
+			Faca <a href="/login">login</a> para publicar comentarios neste post.
+		</p>
+	{/if}
 
 	<div class="comment-list">
 		{#if data.comments.length > 0}
@@ -350,21 +388,23 @@
 				<article class="comment-card">
 					<div class="comment-card__header">
 						<div>
-							<p class="comment-card__author">{comment.user.name}</p>
-							<p class="comment-card__email">{comment.user.email}</p>
+							<p class="comment-card__author">{comment.user?.name ?? 'Usuario'}</p>
+							<p class="comment-card__email">{comment.user?.email ?? 'Email indisponivel'}</p>
 						</div>
 
 						<div class="comment-card__tools">
 							<span class="comment-card__rating">Nota {comment.rating}/5</span>
-							<button
-								aria-label="Apagar comentario"
-								class="comment-card__delete"
-								disabled={deletingCommentKey === `${comment.userId}-${index}`}
-								onclick={() => removeComment(comment.id, `${comment.userId}-${index}`)}
-								type="button"
-							>
-								{deletingCommentKey === `${comment.userId}-${index}` ? '...' : '🗑'}
-							</button>
+							{#if admin}
+								<button
+									aria-label="Apagar comentario"
+									class="comment-card__delete"
+									disabled={deletingCommentKey === `${comment.userId}-${index}`}
+									onclick={() => removeComment(comment.id, `${comment.userId}-${index}`)}
+									type="button"
+								>
+									{deletingCommentKey === `${comment.userId}-${index}` ? '...' : '🗑'}
+								</button>
+							{/if}
 						</div>
 					</div>
 
@@ -561,6 +601,20 @@
 	.post-detail__delete:disabled {
 		opacity: 0.7;
 		cursor: wait;
+	}
+
+	.comment-login-hint {
+		padding: 1.25rem 1.4rem;
+		border-radius: 22px;
+		background: rgba(255, 255, 255, 0.94);
+		border: 1px solid rgba(77, 109, 148, 0.14);
+		box-shadow: 0 24px 60px rgba(37, 69, 109, 0.12);
+		color: #667085;
+	}
+
+	.comment-login-hint a {
+		color: #347dd4;
+		font-weight: 800;
 	}
 
 	.comment-form__error,

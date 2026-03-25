@@ -6,15 +6,15 @@ export async function getPostById(id: number): Promise<Post> {
 }
 
 export async function createPost(payload: PostPayload): Promise<Post> {
-  return await post(API_PATH.Post, payload);
+  return await post(API_PATH.Post, payload, undefined, true);
 }
 
 export async function updatePost(id: number, payload: PostPayload): Promise<Post> {
-  return await put(`${API_PATH.Post}/${id}`, payload);
+  return await put(`${API_PATH.Post}/${id}`, payload, undefined, true);
 }
 
 export async function deletePost(id: number): Promise<void> {
-  return await del(`${API_PATH.Post}/${id}`);
+  return await del(`${API_PATH.Post}/${id}`, undefined, true);
 }
 
 export async function getAllPosts(page: number, size: number): Promise<PostPageResponse> {

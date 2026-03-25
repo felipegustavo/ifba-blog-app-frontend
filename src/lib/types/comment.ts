@@ -1,10 +1,10 @@
 import type { User } from "./user"
 
 export type Comment = {
-    id: number,
+    id?: number,
     body: string,
     rating: number,
     postId: number,
     userId: number,
-    user: User
+    user?: User
 }
